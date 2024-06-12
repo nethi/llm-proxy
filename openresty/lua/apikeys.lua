@@ -1,21 +1,85 @@
+keyconfig = require "keyconfig"
 local _M = {}
 
-local global_api_keys = {"target_key_1", "target_key_2", "target_key_3"}
 local global_api_keys_state = {}
-global_api_keys_state["current_index"] = 1
-global_api_keys_state["target_key_1"] = 1
-global_api_keys_state["target_key_2"] = 1
-global_api_keys_state["target_key_3"] = 1
 
-function _M.dump_request(msg, level)
+
+local function extract_first_part_of_dns_host(host)
+    -- Pattern to match IPv4 address
+    local ipv4_pattern = "^%d+%.%d+%.%d+%.%d+$"
+    -- Pattern to match IPv6 address
+    local ipv6_pattern = "^%[[0-9a-fA-F:]+%]$"
+
+   local first_part = null
+
+   if (host) then
+        -- Check if the host is an IP address (IPv4 or IPv6)
+        if host:match(ipv4_pattern) or host:match(ipv6_pattern) then
+            return nil  -- Return nil or an empty string if IP address
+        end
+
+        -- Split the host by the dot and return the first part for DNS names
+        first_part = host:match("^([^.]+)%.")
+    end
+    return first_part
+end
+
+local function find_provider_from_request()
+
+    -- we can invoke llm proxy using llm provider dns name or using provider name in the url path. Examples
+    -- DNS names:  llm-openai.example.com, llm-llmprovider.example.com etc
+    -- URL paths:  /llm-openai/v1/chat/completions, //llm-llmprovider/v1/chat/completions
+
+    -- Extract the first part of the path and first part of dns host. we use this to find
+    -- llm provider.  if we find a valid provider with fist_dns_part in host name, then we use that
+    -- if we find valid provider within first path fragment of the URL, then we can use that.
+    -- if we find it in the path, we will always rewrite it, independent of host DNS part.
+    local uri = ngx.var.uri
+    local first_path = uri:match("^/([^/]+)")
+    local first_dns_part = extract_first_part_of_dns_host(ngx.var.host)
+    local provider_config
+    local valid_dns_part, valid_path_part, valid_provider_config, valid_proxy_path
+
+    valid_proxy_path = uri
+    if (first_dns_part) then
+        provider_config = keyconfig.get_provider_config(first_dns_part)
+        if (provider_config) then 
+            valid_dns_part  = first_dns_part 
+            valid_provider_config = provider_config
+        end
+    end
+    if (first_path) then
+        provider_config = keyconfig.get_provider_config(first_path)
+        if (provider_config) then 
+            valid_path_part  = first_path 
+
+            -- strip the first path from the URI if we find a valid provider for it.
+            valid_proxy_path = uri:gsub("^/[^/]+", "")
+            -- prefer to use the provider from dns host name
+            if not valid_provider_config then valid_provider_config =  provider_config end
+        end
+    end    
+
+    -- if there is no provider determined, use the one marked as default
+    if ( not valid_provider_config) then 
+        valid_provider_config = keyconfig.get_default_provider_config()
+    end
+    return valid_provider_config, valid_proxy_path, valid_dns_part, valid_path_part
+
+end
+
+local function dump_request(msg, level)
 
     ngx.log(level, "Headers "..msg)
     for key, value in pairs(ngx.req.get_headers()) do
        ngx.log(level, key .. ": " .. value)
     end
+
+    local main_domain = extract_first_part_of_dns_host(ngx.var.host)
+    ngx.log(ngx.DEBUG, "host:"..(ngx.var.host).." main domain:"..tostring(main_domain))
 end
 
-function _M.validate_api_key()
+local function validate_api_key()
 
     local api_key = ngx.req.get_headers()["api-key"]
     if api_key then
@@ -30,38 +94,120 @@ function _M.validate_api_key()
     return nil
 end
 
-function _M.get_next_api_key() 
-    local current_index = global_api_keys_state["current_index"]
-    local next_key = global_api_keys[current_index]
+local function increment_key_access(provider_id, api_key)
+    --local statskey = "llm-" .. provider_id
+    local statskey = provider_id
+    local provider_stats = ngx.shared[statskey]
+    ngx.log(ngx.DEBUG, "shared dict key:"..statskey.." type:"..type(provider_stats).." provider id:"..provider_id.." key type:"..type(api_key))
+    if (provider_stats) then
+        provider_stats:incr(api_key, 1, 0)
+    else
+        ngx.log(ngx.DEBUG, "shared dict for provider is missing. modify nginx.conf and add lua_shared_dict directive", provider_id)
+    end
+    
+end
+function _M.get_next_api_key(provider_config, key_in_rate_limited_request) 
+    local provider_api_keys = provider_config.api_keys
 
-    global_api_keys_state[next_key] = global_api_keys_state[next_key] + 1
-    current_index = current_index % #global_api_keys + 1
+    ngx.log(ngx.DEBUG, "provider="..provider_config.name.." api keys len:"..#provider_api_keys)
+    local current_index = global_api_keys_state["current_index"]
+    local next_key = provider_api_keys[current_index].api_key
+
+    -- if a key is specified that resulted in rate limit error, skip that and find next
+    if (key_in_rate_limited_request) then
+        for cindex, keyObj in ipairs(provider_api_keys) do
+            if keyObj.api_key == key_in_rate_limited_request then
+
+                local current_index = cindex % #provider_api_keys + 1
+                local next_key = provider_api_keys[current_index].api_key
+                break
+            end
+        end
+
+    end
+
+    ngx.log(ngx.DEBUG, "current index="..current_index.." next_key:"..next_key)
+
+    -- increment usage - use "id" field instead of "name" to avoid shared memory dict name limitations
+    increment_key_access(provider_config.id, next_key)
+
+    -- increment current_index for next key to pick
+    current_index = current_index % #provider_api_keys + 1
     global_api_keys_state["current_index"] = current_index
     return next_key
 end
-function _M.get_next_api_key2(except_key) 
-    local current_index = global_api_keys_state["current_index"]
-    local next_key = global_api_keys[current_index]
-    current_index = current_index % #global_api_keys + 1
-    global_api_keys_state["current_index"] = current_index
 
+function _M.init_worker_state()
+    --local provider_config = keyconfig.get_all_provider_config()
 
-    -- Find the index of the current API-KEY in the list
-    local cindex = 1
-    for i, key in ipairs(global_api_keys) do
-        if key == except_key then
-            cindex = i
-            break
-        end
-    end
-    
-    -- Calculate the next index for the retry
-    local next_index = cindex % #global_api_keys + 1
-    local new_key = global_api_keys[next_index]
-    global_api_keys_state[next_key] = global_api_keys_state[next_key] + 1
-    return new_key
+    -- this is worker specific state
+    global_api_keys_state["current_index"] = 1
+
 end
 
-_M.api_keys = global_api_keys
-_M.api_key_state = global_api_key_state
+function _M.handle_rewrite_request()
+
+    dump_request("retry rewrite request", ngx.DEBUG)
+    local api_key = validate_api_key()
+
+    if not api_key then
+        ngx.status = ngx.HTTP_UNAUTHORIZED
+        ngx.log(ngx.INFO, "API key missing in incoming request")
+        return ngx.exit(ngx.HTTP_UNAUTHORIZED)
+    end
+    ngx.log(ngx.DEBUG, "incoming api key:"..api_key)
+
+
+    local llm_provider_config, proxy_url, dns_part, path_part = find_provider_from_request()
+
+    if (llm_provider_config) then
+        proxy_url = tostring(llm_provider_config.host) .. tostring(proxy_url)
+        ngx.log(ngx.DEBUG, "provider=", tostring(llm_provider_config.name), " proxy url=", tostring(proxy_url), 
+                        " dns_part=", tostring(dns_part), " path_part=", tostring(path_part))
+
+        -- set proxy_url as target for proxying
+        ngx.var.target = proxy_url 
+        -- local llm_provider = ngx.var.upstream_name
+        local new_key = _M.get_next_api_key(llm_provider_config, nil)
+
+        ngx.req.set_header("API-KEY", new_key)
+        ngx.log(ngx.DEBUG, "set target key:"..new_key)
+    else
+        ngx.log(ngx.ERR, "unable to determine provider from the request:", ngx.var.host, ngx.var.uri)
+        return ngx.exit(ngx.HTTP_INTERNAL_SERVER_ERROR)
+    end
+
+end
+
+
+function _M.handle_rewrite_request_retry()
+
+    ngx.log(ngx.INFO, "retry rewrite request")
+    dump_request("retry rewrite request", ngx.DEBUG)
+
+    local current_api_key = ngx.req.get_headers()["api-key"]
+
+    local llm_provider_config, proxy_url, dns_part, path_part = find_provider_from_request()
+
+    if (llm_provider_config) then
+        local new_key = _M.get_next_api_key(llm_provider_config, current_api_key)
+        ngx.log(ngx.INFO, "429 error. Retrying with new key:"..new_key)
+        ngx.req.set_header("API-KEY", new_key)
+    else
+        ngx.log(ngx.ERR, "rewrite - unable to determine provider from the request:", ngx.var.host, ngx.var.uri)
+        return ngx.exit(ngx.HTTP_INTERNAL_SERVER_ERROR)
+    end
+end
+
+function _M.handle_access_request()
+
+    local current_api_key = ngx.req.get_headers()["api-key"]
+    if not api_key then
+        ngx.status = ngx.HTTP_UNAUTHORIZED
+        ngx.log(ngx.INFO, "API key missing in incoming request")
+        return ngx.exit(ngx.HTTP_UNAUTHORIZED)
+    end
+    ngx.log(ngx.DEBUG, "access lua block - incoming api key:"..api_key)
+end
+
 return _M
