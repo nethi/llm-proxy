@@ -1,4 +1,6 @@
+-- make sure all modules are successfully loaded, otherwise fail
 keyconfig = require "keyconfig"
+ratelimits = require "ratelimits"
 apikeys = require "apikeys"
 
 -- load llm provider config
@@ -9,4 +11,4 @@ if providers == nil then
 end
 
 -- initialize ratel limit profiles
-apikeys.load_rate_limit_profiles()
+ratelimits.load_rate_limit_profiles()

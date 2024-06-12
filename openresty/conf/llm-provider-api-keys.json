@@ -14,7 +14,7 @@
         },
         "llmprovider" : {
              "name": "llmproxy-llmprovider",
-             "description": "Cisco llmprovider Azure AI Proxy",
+             "description": "custom llmprovider  AI Proxy",
              "host" : "http://127.0.0.1:9000",
              "api_keys" : [
                  {"name" : "llmprovider-key1", "api_key": "llmprovider-X12-234-124", "description": "",  "expiry_date": "", "rate_limits": ""},

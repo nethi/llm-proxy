@@ -1,11 +1,8 @@
 local cjson = require "cjson"
 keyconfig = require "keyconfig"
+ratelimits = require "ratelimits"
 
 local _M = {}
-
--- this is initialized in server init, so shares same objects across workers
-local g_shared_ratelimit_profiles = {}
-local g_shared_default_profile_name = nil
 
 local global_api_keys_state = {}
 
@@ -33,7 +30,7 @@ local function find_provider_from_request()
 
     -- we can invoke llm proxy using llm provider dns name or using provider name in the url path. Examples
     -- DNS names:  llm-openai.example.com, llm-llmprovider.example.com etc
-    -- URL paths:  /llm-openai/v1/chat/completions, //llm-llmproviderit/v1/chat/completions
+    -- URL paths:  /llm-openai/v1/chat/completions, //llm-llmprovider/v1/chat/completions
 
     -- Extract the first part of the path and first part of dns host. we use this to find
     -- llm provider.  if we find a valid provider with fist_dns_part in host name, then we use that
@@ -74,14 +71,6 @@ local function find_provider_from_request()
 end
 
 
-local function get_ratelimit_profile_object(profile_name)
-    return g_shared_ratelimit_profiles[profile_name]
-end
-
-local function get_ratelimit_profile_object_for_key(api_key)
-    local profile_name = g_shared_default_profile_name
-    return g_shared_ratelimit_profiles[profile_name]
-end
 
 local function dump_request(msg, level)
 
@@ -122,60 +111,6 @@ local function increment_key_access(provider_id, api_key)
     
 end
 
-function _M.load_rate_limit_profiles()
-    local limit_req = require "resty.limit.req"
-
-    local path = ngx.config.prefix() .. "/../conf/llm-proxy-api-keys.json"
-    local file = io.open(path, "r")
-
-    if not file then
-        ngx.log(ngx.ERR, "Could not open file: ", path)
-        return nil, "Could not open file"
-    end
-    local content = file:read("*a")
-    file:close()
-
-    local jsonconfig, err = cjson.decode(content)
-    if not jsonconfig then
-        ngx.log(ngx.ERR, "Error parsing proxy api keys json ", err)
-        return nil, "Error parsing proxy api keys json "
-    end
-
-
-    shm_store_base_name = "apikey_ratelimit_store_"
-    profiles_len = 0
-    if jsonconfig.rate_limiting and jsonconfig.rate_limiting.enabled  then
-        for index, profileobj in pairs(jsonconfig.rate_limiting.ratelimit_profiles) do
-            local profile_name = profileobj.name
-
-            -- limit the requests under 200 req/sec with a burst of 100 req/sec,
-            -- that is, we delay requests under 300 req/sec and above 200
-            -- req/sec, and reject any requests exceeding 300 req/sec.
-
-            local lim_profile, err = limit_req.new(shm_store_base_name..profile_name, 
-                                            profileobj.rate_per_sec,
-                                            profileobj.burst_per_sec)
-                                        
-            if not lim_profile then
-                ngx.log(ngx.ERR,
-                        "failed to instantiate a resty.limit.req object: ", err)
-                return ngx.exit(500)
-            end
-            profiles_len = profiles_len + 1
-            g_shared_ratelimit_profiles[profile_name] = lim_profile
-
-            if (not g_shared_default_profile_name and profiles_len == 1) or (profileobj.default) then
-                g_shared_default_profile_name = profile_name
-            end
-        end
-        if profiles_len <= 0 then
-            ngx.log(ngx.ERR, "No valid rate limit profiles configured", err)
-            return nil, "No valid rate limit configured"
-        end
-    end
-
-    return  g_shared_ratelimit_profiles
-end
 
 function _M.get_next_api_key(provider_config, key_in_rate_limited_request) 
     local provider_api_keys = provider_config.api_keys
@@ -280,49 +215,8 @@ function _M.handle_access_request()
     end
     ngx.log(ngx.DEBUG, "access lua block - incoming api key:"..api_key)
 
-
---[[     local limit_req = require "resty.limit.req"
-
-    -- limit the requests under 200 req/sec with a burst of 100 req/sec,
-    -- that is, we delay requests under 300 req/sec and above 200
-    -- req/sec, and reject any requests exceeding 300 req/sec.
-    local lim, err = limit_req.new("api_key_req_store", 0.25, 0.25)
-    if not lim then
-        ngx.log(ngx.ERR,
-                "failed to instantiate a resty.limit.req object: ", err)
-        return ngx.exit(500)
-    end ]]
-
-    -- the following call must be per-request.
-    -- here we use the remote (IP) address as the limiting key
-    --local key = ngx.var.binary_remote_addr
-    
-    --TODO: we need to make the rate limit profile selection to be based on api_key
-    local ratelimit_profile = get_ratelimit_profile_object_for_key(api_key)
-
-    if (ratelimit_profile) then 
-        local delay, err = ratelimit_profile:incoming(api_key, true)
-        if not delay then
-            if err == "rejected" then
-                return ngx.exit(429)
-            end
-            ngx.log(ngx.ERR, "failed to limit req: ", err)
-            return ngx.exit(500)
-        end
-
-        if delay >= 0.001 then
-            -- the 2nd return value holds the number of excess requests
-            -- per second for the specified key. for example, number 31
-            -- means the current request rate is at 231 req/sec for the
-            -- specified key.
-            local excess = err
-
-            -- the request exceeding the 200 req/sec but below 300 req/sec,
-            -- so we intentionally delay it here a bit to conform to the
-            -- 200 req/sec rate.
-            ngx.sleep(delay)
-        end
-    end
+    -- enforce rate limits - per second rates and minute quptas
+    ratelimits.enforce_limits(api_key)
 end
 
 return _M
