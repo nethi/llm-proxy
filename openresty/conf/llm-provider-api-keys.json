@@ -1,47 +1,47 @@
 {
-   "version": "1.0",
-   "providers": {
-       "lmstudio" : {
-           "name": "llmproxy-lmstudio",
-           "default": true,
-           "description": "Local LM Studio",
-           "host" : "http://127.0.0.1:1234",
-           "api_keys" : [
-                {"name" : "lmstudio-key1", "api_key": "LMSTUDIO-X12-234-124", "description": "",  "expiry_date": "", "rate_limits": ""},
-                {"name" : "lmstudio-key2", "api_key": "LMSTUDIO-X13-334-125", "description": "",  "expiry_date": "", "rate_limits": ""},
-                {"name" : "lmstudio-key3", "api_key": "LMSTUDIO-X14-444-126", "description": "",  "expiry_date": "", "rate_limits": ""}            
-           ]
-       },
-       "llmprovider" : {
-            "name": "llmproxy-llmprovider",
-            "description": "Cisco llmprovider Azure AI Proxy",
-            "host" : "http://127.0.0.1:9000",
+    "version": "1.0",
+    "providers": {
+        "lmstudio" : {
+            "name": "llmproxy-lmstudio",
+            "default": true,
+            "description": "Local LM Studio",
+            "host" : "http://127.0.0.1:1234",
             "api_keys" : [
-                {"name" : "llmprovider-key1", "api_key": "llmprovider-X12-234-124", "description": "",  "expiry_date": "", "rate_limits": ""},
-                {"name" : "llmprovider-key2", "api_key": "llmprovider-X13-334-125", "description": "",  "expiry_date": "", "rate_limits": ""},
-                {"name" : "llmprovider-key3", "api_key": "llmprovider-X14-444-126", "description": "",  "expiry_date": "", "rate_limits": ""}            
+                 {"name" : "lmstudio-key1", "api_key": "LMSTUDIO-X12-234-124", "description": "",  "expiry_date": "", "rate_limits": ""},
+                 {"name" : "lmstudio-key2", "api_key": "LMSTUDIO-X13-334-125", "description": "",  "expiry_date": "", "rate_limits": ""},
+                 {"name" : "lmstudio-key3", "api_key": "LMSTUDIO-X14-444-126", "description": "",  "expiry_date": "", "rate_limits": ""}            
             ]
         },
-       "azureai" : {
-            "name": "llmproxy-azureai",
-            "description": "Azure AI LLM",
-            "host" : "https://api.azure.com",
-            "api_keys" : [
-                {"name" : "azureai-key1", "api_key": "AZUREAI-X12-234-124", "description": "",  "expiry_date": "", "rate_limits": ""},
-                {"name" : "azureai-key2", "api_key": "AZUREAI-X13-334-125", "description": "",  "expiry_date": "", "rate_limits": ""},
-                {"name" : "azureai-key3", "api_key": "AZUREAI-X14-444-126", "description": "",  "expiry_date": "", "rate_limits": ""}            
-            ]
-        },     
-        "openai" : {
-            "name": "llmproxy-openai",
-            "description": "Open AI LLM",
-            "host" : "https://api.openapi.com",
-            "api_keys" : [
-                {"name" : "openai-key1", "api_key": "OPENAI-X12-234-124", "description": "",  "expiry_date": "", "rate_limits": ""},
-                {"name" : "openai-key2", "api_key": "OPENAI-X13-334-125", "description": "",  "expiry_date": "", "rate_limits": ""},
-                {"name" : "openai-key3", "api_key": "OPENAI-X14-444-126", "description": "",  "expiry_date": "", "rate_limits": ""}            
-            ]
-        }        
-   }
-
-}
+        "llmprovider" : {
+             "name": "llmproxy-llmprovider",
+             "description": "Cisco llmprovider Azure AI Proxy",
+             "host" : "http://127.0.0.1:9000",
+             "api_keys" : [
+                 {"name" : "llmprovider-key1", "api_key": "llmprovider-X12-234-124", "description": "",  "expiry_date": "", "rate_limits": ""},
+                 {"name" : "llmprovider-key2", "api_key": "llmprovider-X13-334-125", "description": "",  "expiry_date": "", "rate_limits": ""},
+                 {"name" : "llmprovider-key3", "api_key": "llmprovider-X14-444-126", "description": "",  "expiry_date": "", "rate_limits": ""}            
+             ]
+         },
+        "azureai" : {
+             "name": "llmproxy-azureai",
+             "description": "Azure AI LLM",
+             "host" : "https://api.azure.com",
+             "api_keys" : [
+                 {"name" : "azureai-key1", "api_key": "AZUREAI-X12-234-124", "description": "",  "expiry_date": "", "rate_limits": ""},
+                 {"name" : "azureai-key2", "api_key": "AZUREAI-X13-334-125", "description": "",  "expiry_date": "", "rate_limits": ""},
+                 {"name" : "azureai-key3", "api_key": "AZUREAI-X14-444-126", "description": "",  "expiry_date": "", "rate_limits": ""}            
+             ]
+         },     
+         "openai" : {
+             "name": "llmproxy-openai",
+             "description": "Open AI LLM",
+             "host" : "https://api.openapi.com",
+             "api_keys" : [
+                 {"name" : "openai-key1", "api_key": "OPENAI-X12-234-124", "description": "",  "expiry_date": "", "rate_limits": ""},
+                 {"name" : "openai-key2", "api_key": "OPENAI-X13-334-125", "description": "",  "expiry_date": "", "rate_limits": ""},
+                 {"name" : "openai-key3", "api_key": "OPENAI-X14-444-126", "description": "",  "expiry_date": "", "rate_limits": ""}            
+             ]
+         }        
+    }
+ 
+ }
