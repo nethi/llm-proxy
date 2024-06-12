@@ -5,11 +5,11 @@
             "enabled": true,
             "ratelimit_profiles": [
                     {"name": "low", "description":"",  "default": true ,
-                            "quota_per_min" : 3,  "rate_per_sec": 0.5, "burst_per_sec": 1 },
-                    {"name": "medium", "description":"", 
                             "quota_per_min" : 10,  "rate_per_sec": 0.5, "burst_per_sec": 1 },
+                    {"name": "medium", "description":"", 
+                            "quota_per_min" : 20,  "rate_per_sec": 0.5, "burst_per_sec": 1 },
                     {"name": "high", "description":"", 
-                            "quota_per_min" : 10,  "rate_per_sec": 0.5, "burst_per_sec": 1 }    
+                            "quota_per_min" : 30,  "rate_per_sec": 1, "burst_per_sec": 1 }    
                ]
         },
         "api_keys" : [

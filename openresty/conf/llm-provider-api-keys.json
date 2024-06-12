@@ -6,42 +6,92 @@
             "default": true,
             "description": "Local LM Studio",
             "host" : "http://127.0.0.1:1234",
+            "api_key_mode": "api-key",
             "api_keys" : [
-                 {"name" : "lmstudio-key1", "api_key": "LMSTUDIO-X12-234-124", "description": "",  "expiry_date": "", "rate_limits": ""},
-                 {"name" : "lmstudio-key2", "api_key": "LMSTUDIO-X13-334-125", "description": "",  "expiry_date": "", "rate_limits": ""},
-                 {"name" : "lmstudio-key3", "api_key": "LMSTUDIO-X14-444-126", "description": "",  "expiry_date": "", "rate_limits": ""}            
+                 {"name" : "lmstudio-key1", "description": "",  "api_key": "LMSTUDIO-X12-234-124"  },
+                 {"name" : "lmstudio-key2", "description": "",  "api_key": "LMSTUDIO-X13-334-125"  },
+                 {"name" : "lmstudio-key3", "description": "",  "api_key": "LMSTUDIO-X14-444-126" }            
             ]
         },
-        "llmprovider" : {
-             "name": "llmproxy-llmprovider",
-             "description": "custom llmprovider  AI Proxy",
+        "echoserver" : {
+             "name": "llmproxy-echoserver",
+             "default": false,
+             "description": "Local Echo Server",
              "host" : "http://127.0.0.1:9000",
              "api_keys" : [
-                 {"name" : "llmprovider-key1", "api_key": "llmprovider-X12-234-124", "description": "",  "expiry_date": "", "rate_limits": ""},
-                 {"name" : "llmprovider-key2", "api_key": "llmprovider-X13-334-125", "description": "",  "expiry_date": "", "rate_limits": ""},
-                 {"name" : "llmprovider-key3", "api_key": "llmprovider-X14-444-126", "description": "",  "expiry_date": "", "rate_limits": ""}            
+                 {  "name" : "echoserver-pool-key1", 
+                     "description": "",
+                     "api_key": "ECHOSERVER-X11-134-124"
+                 },
+                 {  "name" : "echoserver-pool-key2", 
+                     "description": "",
+                     "api_key": "ECHOSERVER-X12-234-429"
+                 },
+                 {  "name" : "echoserver-pool-key3", 
+                     "description": "",
+                     "api_key": "ECHOSERVER-X13-334-429"
+                 },
+                 {  "name" : "echoserver-pool-key4", 
+                     "description": "",
+                     "api_key": "ECHOSERVER-X13-334-125"
+                 }                            
+             ]
+     },
+        "customit" : {
+             "name": "llmproxy-customit",
+             "description": "Custom LLM Proxy",
+             "host" : "https://customit.exaple.com",
+             "custom_hook": "hook_jwt_token_issuer",
+             "custom_hook_options": {
+                 "token_url": "https://id.example.com/oauth2/v1/token",
+                 "grant_type": "client_credentials"
+             },
+             "api_key_mode": "api-key",
+             "api_keys" : [
+                 {   "name" : "customit-pool-key1", 
+                     "description": "",
+                     "api_key": "", 
+                     "additional_options": {
+                         "client_id": "",
+                         "client_secret": "",
+                         "app_key": ""
+                     }
+                 } ,
+                 {  "name" : "customit-pool-key2", 
+                     "description": "",
+                     "api_key": "", 
+                     "additional_options": {
+                         "client_id": "",
+                         "client_secret": "",
+                         "app_key": ""
+                     }
+                }                    
              ]
          },
-        "azureai" : {
-             "name": "llmproxy-azureai",
-             "description": "Azure AI LLM",
-             "host" : "https://api.azure.com",
-             "api_keys" : [
-                 {"name" : "azureai-key1", "api_key": "AZUREAI-X12-234-124", "description": "",  "expiry_date": "", "rate_limits": ""},
-                 {"name" : "azureai-key2", "api_key": "AZUREAI-X13-334-125", "description": "",  "expiry_date": "", "rate_limits": ""},
-                 {"name" : "azureai-key3", "api_key": "AZUREAI-X14-444-126", "description": "",  "expiry_date": "", "rate_limits": ""}            
-             ]
-         },     
          "openai" : {
              "name": "llmproxy-openai",
              "description": "Open AI LLM",
-             "host" : "https://api.openapi.com",
+             "host" : "https://api.openai.com",
+             "api_key_mode": "authorization",
              "api_keys" : [
-                 {"name" : "openai-key1", "api_key": "OPENAI-X12-234-124", "description": "",  "expiry_date": "", "rate_limits": ""},
-                 {"name" : "openai-key2", "api_key": "OPENAI-X13-334-125", "description": "",  "expiry_date": "", "rate_limits": ""},
-                 {"name" : "openai-key3", "api_key": "OPENAI-X14-444-126", "description": "",  "expiry_date": "", "rate_limits": ""}            
+                 {  "name" : "openai-pool-key1", "description": "",
+                       "api_key": "<your openai api-key here>"},
+                 {  "name" : "openai-pool-key2",  "description": "",
+                       "api_key": "<your openai api-key here>"}
              ]
-         }        
-    }
+         },
+         "gemini" : {
+             "name": "llmproxy-gemini",
+             "description": "Google Gemini",
+             "host" : "https://generativelanguage.googleapis.com",
+             "api_key_mode": "header",
+             "api_key_header": "x-goog-api-key",
+             "api_keys" : [
+                 {  "name" : "google-pool-key1", "description": "",
+                       "api_key": "<your google ai studio gemini api-key here>"}
+ 
+             ]
+         }
+  }
  
  }

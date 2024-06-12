@@ -3,6 +3,8 @@ local cjson = require "cjson"
 
 local _M = {}
 
+_M.enabled = false
+
 -- this is initialized in server init, so shares same objects across workers
 local g_shared_ratelimit_profiles = {}
 local g_shared_default_profile_name = nil
@@ -12,9 +14,12 @@ function _M.get_ratelimit_profile_object(profile_name)
     return g_shared_ratelimit_profiles[profile_name]
 end
 
-function _M.get_ratelimit_profile_object_for_key(api_key)
-    local profile_name = g_shared_default_profile_name
-    return g_shared_ratelimit_profiles[profile_name]
+function _M.get_ratelimit_default_profile()
+    return g_shared_default_profile_name
+end
+
+function _M.is_enabled() 
+    return _M.enabled
 end
 
 function _M.load_rate_limit_profiles()
@@ -49,7 +54,8 @@ function _M.load_rate_limit_profiles()
     -- lua_shared_dict apikey_ratelimit_quota_high 100m;
     shm_store_base_name = "apikey_ratelimit"
     profiles_len = 0
-    if jsonconfig.rate_limiting and jsonconfig.rate_limiting.enabled  then
+    if jsonconfig.rate_limiting and jsonconfig.rate_limiting.enabled then
+
         for index, profileobj in pairs(jsonconfig.rate_limiting.ratelimit_profiles) do
             local profile_name = profileobj.name
 
@@ -86,16 +92,23 @@ function _M.load_rate_limit_profiles()
             ngx.log(ngx.ERR, "No valid rate limit profiles configured", err)
             return nil, "No valid rate limit configured"
         end
+
+        _M.enabled = jsonconfig.rate_limiting.enabled
     end
 
     return  g_shared_ratelimit_profiles
 end
 
-function _M.enforce_limits(api_key)
+function _M.enforce_limits(ratelimit_profile_name, api_key, internal_redirect_url)
+    if (not _M.enabled) then
+        ngx.log(ngx.DEBUG, "Ratelimiting is disabled by configuration")
+        return 
+    end
+
     local limit_traffic = require "resty.limit.traffic"
 
     --TODO: we need to make the rate limit profile selection to be based on api_key
-    local ratelimit_profile = _M.get_ratelimit_profile_object_for_key(api_key)
+    local ratelimit_profile = _M.get_ratelimit_profile_object(ratelimit_profile_name)
 
     if (ratelimit_profile) then 
         --local delay, err = ratelimit_profile:incoming(api_key, true
@@ -104,18 +117,28 @@ function _M.enforce_limits(api_key)
         local states = {}
         local delay, err = limit_traffic.combine(ratelimit_profile, keys, states)
         if not delay then
+ 
             if err == "rejected" then
-                ngx.header["LlmProxy-RateLimit-PerSecLimit"] = (ratelimit_profile[1].rate/1000) or 0
-                ngx.header["LlmProxy-RateLimit-PerSecRemaining"] = (states[1]) or 0
-                ngx.header["RateLimit-Limit"] = (ratelimit_profile[2].limit) or 0
-                ngx.header["RateLimit-Remaining"] = (states[2]) or 0
+                ngx.log(ngx.DEBUG, "Rate limit enforced. Returning 429")
+                -- setting headers and responding with 429 here conflicts with proxy_pass 429 handling. so, we  do
+                -- an internal redirect to passed redirect url.
 
-                return ngx.exit(429)
-            else
-                ngx.header["LlmProxy-RateLimit-PerSecLimit"] = (ratelimit_profile[1].rate/1000) or 0
-                ngx.header["LlmProxy-RateLimit-PerSecRemaining"] = (states[1]) or 0
-                ngx.header["RateLimit-Limit"] = (ratelimit_profile[2].limit) or 0
-                ngx.header["RateLimit-Remaining"] = (states[2]) or 0                
+                --ngx.header["LlmProxy-RateLimit-PerSecLimit"] = (ratelimit_profile[1].rate/1000) or 0
+                --ngx.header["LlmProxy-RateLimit-PerSecRemaining"] = (states[1]) or 0
+                --ngx.header["LlmProxy-RateLimit-Limit"] = (ratelimit_profile[2].limit) or 0
+                --ngx.header["LlmProxy-RateLimit-Remaining"] = (states[2]) or 0
+
+                -- this is for 429 error handler page to distinguish incoming rate limit errors from upstream rate limit errors
+                -- ngx.req.set_header("X-RateLimit-Incoming-Enforced", "custom")
+                -- ngx.status = 429
+                -- return ngx.exit(429)
+
+                local args = {}
+                args["LlmProxy-RateLimit-PerSecLimit"] = (ratelimit_profile[1].rate/1000) or 0
+                args["LlmProxy-RateLimit-PerSecRemaining"] = (states[1]) or 0
+                args["LlmProxy-RateLimit-Limit"] = (ratelimit_profile[2].limit) or 0
+                args["LlmProxy-RateLimit-Remaining"] = (states[2]) or 0
+                return ngx.exec(internal_redirect_url, args)
             end
             ngx.log(ngx.ERR, "failed to limit traffic: ", err)
             return ngx.exit(500)
@@ -133,6 +156,13 @@ function _M.enforce_limits(api_key)
             -- 200 req/sec rate.
             ngx.sleep(delay)
         end
+
+        -- TODO: add response headers in successful scenarios also
+        -- ngx.header["LlmProxy-RateLimit-PerSecLimit"] = (ratelimit_profile[1].rate/1000) or 0
+        -- ngx.header["LlmProxy-RateLimit-PerSecRemaining"] = (states[1]) or 0
+        -- ngx.header["LlmProxy-RateLimit-Limit"] = (ratelimit_profile[2].limit) or 0
+        -- ngx.header["LlmProxy-RateLimit-Remaining"] = (states[2]) or 0    
+
     end
 
 end
