@@ -95,10 +95,12 @@ local function validate_api_key()
     end
 
     local auth_header = ngx.req.get_headers()["authorization"]
-    if auth_header and string.sub(auth_header, 1, 7) == "Bearer " then
-        return string.sub(auth_header, 8)
+    if auth_header then 
+        local bvalue =  string.sub(auth_header, 1, 7)
+        if string.lower(bvalue) == "bearer " then
+           return string.sub(auth_header, 8)
+        end
     end
-
     return nil
 end
 

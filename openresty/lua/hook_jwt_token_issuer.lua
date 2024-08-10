@@ -20,6 +20,7 @@ local function create_token(client_id, client_secret)
         ["Authorization"] = "Basic " .. value
     }
 
+    httpc:set_timeeouts(60*1000, 120*1000, 60*1000)
     local res, err = httpc:request_uri(url, {
         method = "POST",
         headers = headers,
@@ -91,7 +92,7 @@ end
 
 -- perform any transformation
 function _Hook.transform_request(apiKeyObj, api_key)
-    ngx.log(ngx.INFO, "hook transform_request called:")
+    ngx.log(ngx.DEBUG, "hook transform_request called:")
     local request_path = ngx.var.uri
 
     -- custom llm provider (such as azure AI based ones) needs "user" property to be added to /completions, /chat/completions, /embeddings APIs
@@ -99,8 +100,23 @@ function _Hook.transform_request(apiKeyObj, api_key)
     if (request_path:find("/completions") or 
          request_path:find("/embeddings") )then
         -- read body synchronously without blocking nginx event loop
+        -- https://github.com/openresty/lua-nginx-module#ngxreqget_body_data
         ngx.req.read_body()
         local body_content = ngx.req.get_body_data()
+
+        -- TODO: nginx may have written the content to a file if the buffer is not enough
+        if (not body_content) then
+            local body_file = ngx.req.get_body_file()
+            if body_file then
+                ngx.log(ngx.INFO,"body is in file ", request_path )
+                local body_file_handle, err = io.open(body_file, "r")
+                if body_file_handle then
+                    body_file_handle:seek("set")
+                    body_content = body_file_handle:read("*a")
+                    body_file_handle:close()
+                end
+            end
+        end
         if (body_content) then 
             local ok, json_body = pcall(cjson.decode, body_content)
             if not ok then
@@ -121,8 +137,15 @@ function _Hook.transform_request(apiKeyObj, api_key)
             -- Set the Content-Length header to the length of the new body
             ngx.req.set_header("Content-Length", #new_body_data)
 
-            ngx.log(ngx.INFO, "New body:", new_body_data)
+            ngx.log(ngx.DEBUG, "New body:", string.sub(new_body_data, 1, 256))
         end
+        else
+            ngx.log(ngx.ERR, "proxy did't find body in request:", request_path)
+            ngx.say("error. proxy didn't find body in request")
+            return ngx.exit(ngx.HTTP_INTERNAL_SERVER_ERROR)
+        end
+    else
+        ngx.log(ngx.INFO, "hook transform didn't find /completions or /embeddings in request:", request_path)
     end
 end
 
